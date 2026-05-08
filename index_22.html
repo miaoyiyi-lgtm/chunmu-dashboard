@@ -1,0 +1,1537 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>泰州by运营日常监控数据看板</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/echarts/5.4.3/echarts.min.js"></script>
+<style>
+  /* ── 配置区域：在此填入您的 Supabase 信息 ── */
+  /* 见页面底部 <script> 中的 CONFIG 对象      */
+
+  @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap');
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #0f1117;
+    --bg2: #161b27;
+    --bg3: #1e2535;
+    --border: rgba(255,255,255,0.07);
+    --border2: rgba(255,255,255,0.12);
+    --text: #e8eaf0;
+    --muted: #7a8196;
+    --accent: #4f8ef7;
+    --accent2: #7c5ef7;
+    --green: #34d399;
+    --amber: #fbbf24;
+    --red: #f87171;
+    --font: 'Inter', system-ui, sans-serif;
+    --mono: 'JetBrains Mono', monospace;
+  }
+
+  body {
+    font-family: var(--font);
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    font-size: 14px;
+    line-height: 1.6;
+  }
+
+  /* ── Header ── */
+  .header {
+    padding: 20px 28px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
+    position: sticky;
+    top: 0;
+    background: rgba(15,17,23,0.92);
+    backdrop-filter: blur(12px);
+    z-index: 100;
+  }
+  .header-left { display: flex; align-items: center; gap: 12px; }
+  .logo-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 8px var(--accent); }
+  .header h1 { font-size: 15px; font-weight: 600; letter-spacing: -0.01em; }
+  .header-sub { font-size: 12px; color: var(--muted); margin-top: 1px; }
+
+  .header-right { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .date-inputs { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .date-inputs label { font-size: 12px; color: var(--muted); }
+  .month-btn { padding: 5px 14px; border-radius: 20px; border: 1px solid var(--border2); background: var(--bg3); color: var(--muted); font-size: 12px; cursor: pointer; transition: all .15s; white-space: nowrap; }
+  .month-btn:hover { border-color: var(--accent); color: var(--text); }
+  .month-btn.active { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  input[type="date"] {
+    background: var(--bg3);
+    border: 1px solid var(--border2);
+    color: var(--text);
+    padding: 6px 10px;
+    border-radius: 6px;
+    font-size: 12px;
+    font-family: var(--mono);
+    outline: none;
+    cursor: pointer;
+  }
+  input[type="date"]:focus { border-color: var(--accent); }
+
+  .btn {
+    padding: 7px 14px;
+    border-radius: 6px;
+    border: 1px solid var(--border2);
+    background: var(--bg3);
+    color: var(--text);
+    font-size: 12px;
+    cursor: pointer;
+    display: flex; align-items: center; gap: 6px;
+    transition: all .15s;
+    font-family: var(--font);
+  }
+  .btn:hover { background: var(--bg2); border-color: var(--accent); }
+  .btn-primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 500; }
+  .btn-primary:hover { background: #3a7de8; border-color: #3a7de8; }
+  .btn svg { width: 13px; height: 13px; }
+
+  /* ── Main ── */
+  .main { padding: 24px 28px; max-width: 1600px; }
+
+  /* ── Status Bar ── */
+  .status-bar {
+    display: flex; align-items: center; gap: 8px;
+    padding: 8px 14px;
+    background: var(--bg2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    margin-bottom: 20px;
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .status-dot-sm { width: 6px; height: 6px; border-radius: 50%; background: var(--muted); }
+  .status-dot-sm.live { background: var(--green); animation: pulse 2s infinite; }
+  @keyframes pulse { 0%,100% { opacity:1; } 50% { opacity:.4; } }
+
+  /* ── KPI Cards ── */
+  .kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 12px;
+    margin-bottom: 20px;
+  }
+  .kpi-card {
+    background: var(--bg2);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 18px 20px;
+    position: relative;
+    overflow: hidden;
+    transition: border-color .2s;
+  }
+  .kpi-card:hover { border-color: var(--border2); }
+  .kpi-card::before {
+    content: '';
+    position: absolute; top: 0; left: 0; right: 0; height: 2px;
+    background: var(--accent-color, var(--accent));
+    border-radius: 12px 12px 0 0;
+  }
+  .kpi-label { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; margin-bottom: 8px; }
+  .kpi-value { font-size: 26px; font-weight: 600; font-family: var(--mono); letter-spacing: -0.02em; color: var(--text); line-height: 1; }
+  .kpi-sub { font-size: 11px; color: var(--muted); margin-top: 6px; }
+  .kpi-badge {
+    display: inline-flex; align-items: center; gap: 4px;
+    padding: 2px 8px; border-radius: 20px;
+    font-size: 11px; font-weight: 500; margin-top: 8px;
+  }
+  .kpi-badge.up { background: rgba(52,211,153,.12); color: var(--green); }
+  .kpi-badge.warn { background: rgba(251,191,36,.12); color: var(--amber); }
+  .kpi-badge.down { background: rgba(248,113,113,.12); color: var(--red); }
+
+  /* ── Charts Grid ── */
+  .charts-grid {
+    display: grid;
+    grid-template-columns: repeat(12, 1fr);
+    gap: 16px;
+  }
+  .chart-card {
+    background: var(--bg2);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 20px;
+    transition: border-color .2s;
+  }
+  .chart-card:hover { border-color: var(--border2); }
+  .col-8 { grid-column: span 8; }
+  .col-6 { grid-column: span 6; }
+  .col-4 { grid-column: span 4; }
+  .col-12 { grid-column: span 12; }
+
+  .chart-header { display: flex; align-items: flex-start; justify-content: space-between; margin-bottom: 16px; }
+  .chart-title { font-size: 13px; font-weight: 600; }
+  .chart-desc { font-size: 11px; color: var(--muted); margin-top: 2px; }
+  .chart-tag {
+    font-size: 10px; padding: 3px 8px; border-radius: 4px;
+    background: var(--bg3); color: var(--muted); border: 1px solid var(--border);
+    white-space: nowrap;
+  }
+  .chart-body { width: 100%; }
+
+  /* New customer table */
+  .nc-section { margin-bottom:16px; }
+  .nc-owner-header { display:flex; align-items:center; justify-content:space-between; padding:8px 14px; background:var(--bg3); border-radius:8px; margin-bottom:6px; cursor:pointer; }
+  .nc-owner-left { display:flex; align-items:center; gap:8px; font-size:13px; font-weight:500; }
+  .nc-meta { font-size:11px; color:var(--muted); font-weight:400; }
+  .nc-kpis { display:flex; align-items:center; gap:16px; }
+  .nc-kpi { text-align:right; }
+  .nc-kpi-val { font-size:13px; font-weight:600; font-family:var(--mono); }
+  .nc-kpi-label { font-size:10px; color:var(--muted); }
+  .nc-table { width:100%; border-collapse:collapse; font-size:12px; display:none; }
+  .nc-table.open { display:table; }
+  .nc-table th { background:var(--bg3); padding:7px 12px; text-align:left; color:var(--muted); font-weight:500; border-bottom:1px solid var(--border); font-size:11px; }
+  .nc-table td { padding:7px 12px; border-bottom:1px solid var(--border); }
+  .nc-table tr:last-child td { border-bottom:none; }
+  .multi-badge { display:inline-block; padding:1px 7px; border-radius:10px; font-size:10px; background:rgba(251,191,36,.15); color:#fbbf24; margin-left:6px; }
+  .nc-arpu-bar { display:flex; align-items:center; gap:6px; }
+  .nc-arpu-track { width:60px; height:4px; background:var(--bg); border-radius:2px; overflow:hidden; }
+  .nc-arpu-fill { height:100%; border-radius:2px; background:var(--accent); }
+
+  /* Utilization heatmap */
+  .util-heatmap-table { border-collapse:collapse; font-size:11px; width:100%; }
+  .util-heatmap-table th { padding:3px 4px; text-align:center; color:var(--muted); font-weight:400; font-size:10px; }
+  .util-heatmap-table td.owner-cell { padding:4px 12px 4px 0; font-size:12px; font-weight:500; text-align:right; white-space:nowrap; }
+  .util-cell { width:30px; height:30px; border-radius:4px; cursor:pointer; display:flex; align-items:center; justify-content:center; font-size:9px; font-family:monospace; position:relative; transition:transform .1s; margin:1px; }
+  .util-cell:hover { transform:scale(1.2); z-index:10; }
+  .util-cell .warn-dot { position:absolute; top:-3px; right:-3px; background:#f87171; color:#fff; border-radius:50%; width:13px; height:13px; font-size:8px; display:flex; align-items:center; justify-content:center; }
+  .util-detail-title { font-size:13px; font-weight:600; margin-bottom:10px; }
+  .util-detail-table { width:100%; border-collapse:collapse; font-size:12px; }
+  .util-detail-table th { padding:7px 10px; text-align:left; color:var(--muted); font-weight:500; border-bottom:1px solid var(--border); }
+  .util-detail-table td { padding:7px 10px; border-bottom:1px solid var(--border); }
+  .util-detail-table tr:last-child td { border-bottom:none; }
+  .consec-badge { display:inline-block; padding:2px 8px; border-radius:10px; font-size:10px; background:rgba(248,113,113,.2); color:#f87171; font-weight:600; }
+
+  /* Retention table */
+  .ret-section { margin-bottom:16px; }
+  .ret-owner-header { display:flex; align-items:center; justify-content:space-between; padding:8px 12px; background:var(--bg3); border-radius:8px; margin-bottom:6px; cursor:pointer; }
+  .ret-owner-left { display:flex; align-items:center; gap:8px; font-size:13px; font-weight:500; }
+  .ret-owner-dot { width:8px; height:8px; border-radius:50%; flex-shrink:0; }
+  .ret-owner-rate { font-size:12px; font-weight:600; padding:2px 10px; border-radius:20px; }
+  .ret-owner-rate.pass { background:rgba(52,211,153,.15); color:#34d399; }
+  .ret-owner-rate.warn { background:rgba(251,191,36,.15); color:#fbbf24; }
+  .ret-owner-rate.fail { background:rgba(248,113,113,.15); color:#f87171; }
+  .ret-table { width:100%; border-collapse:collapse; font-size:12px; margin-bottom:4px; display:none; }
+  .ret-table.open { display:table; }
+  .ret-table th { background:var(--bg3); padding:7px 12px; text-align:left; color:var(--muted); font-weight:500; border-bottom:1px solid var(--border); }
+  .ret-table td { padding:7px 12px; border-bottom:1px solid var(--border); color:var(--text); }
+  .ret-table tr:last-child td { border-bottom:none; }
+  .ret-table tr.failed td { color:var(--muted); }
+  .ret-status { display:inline-block; padding:2px 8px; border-radius:10px; font-size:11px; }
+  .ret-status.pass { background:rgba(52,211,153,.12); color:#34d399; }
+  .ret-status.fail { background:rgba(248,113,113,.12); color:#f87171; }
+  .ret-chevron { font-size:10px; color:var(--muted); transition:transform .2s; }
+  .ret-chevron.open { transform:rotate(90deg); }
+  .ret-progress-wrap { display:flex; align-items:center; gap:10px; margin:6px 0 2px; }
+  .ret-progress-track { flex:1; height:6px; background:var(--bg3); border-radius:4px; overflow:hidden; }
+  .ret-progress-fill { height:100%; border-radius:4px; transition:width .4s; }
+  .ret-gap-badge { font-size:11px; white-space:nowrap; }
+
+  /* Progress bars */
+  .progress-item { margin-bottom: 14px; }
+  .progress-header { display:flex; justify-content:space-between; align-items:center; margin-bottom:5px; }
+  .progress-name { font-size:13px; font-weight:500; color:var(--text); }
+  .progress-nums { font-size:11px; color:var(--muted); }
+  .progress-track { width:100%; height:10px; background:var(--bg3); border-radius:6px; overflow:visible; position:relative; }
+  .progress-fill { height:100%; border-radius:6px; transition:width .4s; position:relative; }
+  .progress-time-line { position:absolute; top:-4px; width:2px; height:18px; background:rgba(255,255,255,0.4); border-radius:1px; }
+  .progress-footer { display:flex; justify-content:space-between; margin-top:4px; font-size:11px; }
+  .team-progress-card { background:var(--bg3); border-radius:10px; padding:14px 18px; margin-bottom:14px; display:flex; align-items:center; justify-content:space-between; gap:16px; flex-wrap:wrap; }
+  .team-kpi { text-align:center; }
+  .team-kpi-val { font-size:20px; font-weight:600; font-family:var(--mono); }
+  .team-kpi-label { font-size:11px; color:var(--muted); margin-top:2px; }
+
+  /* ── Loading / Error ── */
+  .loading-overlay {
+    position: fixed; inset: 0;
+    background: var(--bg);
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 16px; z-index: 999;
+    transition: opacity .3s;
+  }
+  .loading-overlay.hidden { opacity: 0; pointer-events: none; }
+  .spinner {
+    width: 36px; height: 36px;
+    border: 2px solid var(--border2);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: spin .8s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .loading-text { font-size: 13px; color: var(--muted); }
+
+  .error-banner {
+    background: rgba(248,113,113,.08);
+    border: 1px solid rgba(248,113,113,.25);
+    border-radius: 8px;
+    padding: 12px 16px;
+    font-size: 13px;
+    color: var(--red);
+    margin-bottom: 16px;
+    display: none;
+  }
+
+  /* ── Responsive ── */
+  @media (max-width: 1100px) { .col-8 { grid-column: span 12; } .col-4 { grid-column: span 12; } }
+  @media (max-width: 800px) { .col-6 { grid-column: span 12; } .main { padding: 16px; } .header { padding: 14px 16px; } }
+  @media (max-width: 500px) { .kpi-value { font-size: 20px; } }
+</style>
+</head>
+<body>
+
+<div class="loading-overlay" id="loading">
+  <div class="spinner"></div>
+  <p class="loading-text" id="loading-text">连接数据库...</p>
+</div>
+
+<header class="header">
+  <div class="header-left">
+    <div class="logo-dot"></div>
+    <div>
+      <h1>泰州by运营日常监控数据看板</h1>
+      <p class="header-sub" id="data-range">加载中...</p>
+    </div>
+  </div>
+  <div class="header-right">
+    <div class="date-inputs">
+      <label style="font-size:12px;color:var(--muted)">月份</label>
+      <select id="month-selector" onchange="selectMonth(this.value)" style="background:var(--bg3);color:var(--text);border:1px solid var(--border2);border-radius:8px;padding:5px 10px;font-size:13px;cursor:pointer;outline:none"></select>
+    </div>
+    <button class="btn" onclick="refreshData()">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M13.5 2.5A6.5 6.5 0 1 1 7 1.5"/><path d="M13.5 2.5V6H10"/></svg>
+      刷新
+    </button>
+  </div>
+</header>
+
+<main class="main">
+  <div class="status-bar">
+    <div class="status-dot-sm" id="status-dot"></div>
+    <span id="status-text">正在加载...</span>
+  </div>
+
+  <div class="error-banner" id="error-banner"></div>
+
+  <div class="kpi-grid" id="kpi-grid">
+    <div class="kpi-card" style="--accent-color:#4f8ef7"><p class="kpi-label" id="kpi-total-label">总消耗</p><p class="kpi-value" id="kpi-total">—</p><p class="kpi-sub" id="kpi-total-sub">—</p></div>
+    <div class="kpi-card" style="--accent-color:#7c5ef7"><p class="kpi-label">活跃客户数</p><p class="kpi-value" id="kpi-customers">—</p><p class="kpi-sub" id="kpi-customers-sub">— 有消耗客户</p></div>
+    <div class="kpi-card" style="--accent-color:#34d399"><p class="kpi-label">活跃运营数</p><p class="kpi-value" id="kpi-owners">—</p><p class="kpi-sub" id="kpi-owners-sub">— 有数据运营</p></div>
+    <div class="kpi-card" style="--accent-color:#fbbf24">
+      <p class="kpi-label">M1 留存率</p>
+      <p class="kpi-value" id="kpi-m1">—</p>
+      <p class="kpi-sub" id="kpi-m1-sub">—</p>
+      <span class="kpi-badge" id="kpi-m1-badge"></span>
+    </div>
+    <div class="kpi-card" style="--accent-color:#f87171">
+      <p class="kpi-label">M2 留存率</p>
+      <p class="kpi-value" id="kpi-m2">—</p>
+      <p class="kpi-sub" id="kpi-m2-sub">—</p>
+      <span class="kpi-badge" id="kpi-m2-badge"></span>
+    </div>
+    <div class="kpi-card" style="--accent-color:#a78bfa">
+      <p class="kpi-label">M3 留存率</p>
+      <p class="kpi-value" id="kpi-m3">—</p>
+      <p class="kpi-sub" id="kpi-m3-sub">—</p>
+      <span class="kpi-badge" id="kpi-m3-badge"></span>
+    </div>
+    <div class="kpi-card" style="--accent-color:#38bdf8">
+      <p class="kpi-label">M4 留存率</p>
+      <p class="kpi-value" id="kpi-m4">—</p>
+      <p class="kpi-sub" id="kpi-m4-sub">—</p>
+      <span class="kpi-badge" id="kpi-m4-badge"></span>
+    </div>
+  </div>
+
+  <div class="charts-grid">
+    <div class="chart-card col-12">
+      <div class="chart-header">
+        <div><p class="chart-title">运营消耗进度</p><p class="chart-desc" id="progress-desc">目标完成进度 · 对比时间进度</p></div>
+        <span class="chart-tag" id="time-progress-tag">时间进度 --%</span>
+      </div>
+      <div class="chart-body" id="progress-body" style="padding-top:8px"></div>
+    </div>
+
+
+    <div class="chart-card col-12">
+      <div class="chart-header">
+        <div><p class="chart-title" id="daily-chart-title">总消耗趋势</p><p class="chart-desc" id="daily-chart-desc">逐日消耗汇总</p></div>
+        <span class="chart-tag">折线图</span>
+      </div>
+      <div class="chart-body"><div id="chart-daily" style="height:240px"></div></div>
+    </div>
+
+    <div class="chart-card col-12">
+      <div class="chart-header">
+        <div><p class="chart-title" id="owner-daily-chart-title">各运营每日消耗趋势</p><p class="chart-desc">各运营按日消耗折线对比</p></div>
+        <span class="chart-tag">折线图</span>
+      </div>
+      <div class="chart-body"><div id="chart-owner-daily" style="height:300px"></div></div>
+    </div>
+
+
+    <div class="chart-card col-12">
+      <div class="chart-header">
+        <div><p class="chart-title">M1 留存详情</p><p class="chart-desc">3 月新客 → 4 月消耗，≥1000 为留存完成</p></div>
+        <span class="chart-tag">M1 · 目标 80%</span>
+      </div>
+      <div class="chart-body" id="retention-table" style="padding-top:4px"></div>
+      <div id="ret-detail-1" style="margin-top:12px;border-top:1px solid var(--border);padding-top:12px"></div>
+    </div>
+    <div class="chart-card col-12">
+      <div class="chart-header">
+        <div><p class="chart-title">M2 留存详情</p><p class="chart-desc">2 月新客 → 4 月消耗，≥1000 为留存完成</p></div>
+        <span class="chart-tag">M2 · 目标 50%</span>
+      </div>
+      <div class="chart-body" id="retention2-table" style="padding-top:4px"></div>
+      <div id="ret-detail-2" style="margin-top:12px;border-top:1px solid var(--border);padding-top:12px"></div>
+    </div>
+
+    <div class="chart-card col-12">
+      <div class="chart-header">
+        <div><p class="chart-title">M3 留存详情</p><p class="chart-desc">1 月新客 → 4 月消耗，≥1000 为留存完成</p></div>
+        <span class="chart-tag">M3 · 目标 40%</span>
+      </div>
+      <div class="chart-body" id="retention3-table" style="padding-top:4px"></div>
+      <div id="ret-detail-3" style="margin-top:12px;border-top:1px solid var(--border);padding-top:12px"></div>
+    </div>
+
+    <div class="chart-card col-12">
+      <div class="chart-header">
+        <div><p class="chart-title">M4 留存详情</p><p class="chart-desc">25 年 12 月新客 → 4 月消耗，≥1000 为留存完成</p></div>
+        <span class="chart-tag">M4 · 目标 30%</span>
+      </div>
+      <div class="chart-body" id="retention4-table" style="padding-top:4px"></div>
+      <div id="ret-detail-4" style="margin-top:12px;border-top:1px solid var(--border);padding-top:12px"></div>
+    </div>
+
+    <div class="chart-card col-12">
+      <div class="chart-header">
+        <div><p class="chart-title" id="newcust-title">新客监控</p><p class="chart-desc" id="newcust-desc">新客主体数 · 日ARPU = 累计消耗 / 主体数 / 投放天数</p></div>
+        <span class="chart-tag">新客看板</span>
+      </div>
+      <div class="chart-body" id="newcust-table" style="padding-top:4px"></div>
+    </div>
+
+    <div class="chart-card col-12">
+      <div class="chart-header">
+        <div><p class="chart-title">预算使用率趋势</p><p class="chart-desc">各运营每日平均预算使用率，低于 70% 为预警</p></div>
+        <span class="chart-tag">折线图</span>
+      </div>
+      <div class="chart-body"><div id="chart-util-line" style="height:300px"></div></div>
+    </div>
+
+    <div class="chart-card col-12">
+      <div class="chart-header">
+        <div><p class="chart-title">预算使用率热力图</p><p class="chart-desc">颜色越绿=使用率越高；点击格子查看当天低利用（&lt;70%）账户明细及连续预警</p></div>
+        <span class="chart-tag">热力图</span>
+      </div>
+      <div class="chart-body" id="util-heatmap-wrap" style="padding-top:8px;overflow-x:auto"></div>
+      <div id="util-detail-panel" style="display:none;margin-top:12px;background:var(--bg3);border-radius:8px;padding:14px"></div>
+    </div>
+  </div>
+</main>
+
+<script>
+/* ════════════════════════════════════════════
+   ▌ 配置区域 — 填入您的 Supabase 信息
+   ════════════════════════════════════════════ */
+const CONFIG = {
+  url: 'https://jukuxhjmizgjysnckhuu.supabase.co',
+  key: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imp1a3V4aGptaXpnanlzbmNraHV1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzgwNzIxMTgsImV4cCI6MjA5MzY0ODExOH0.jSO6w3bZpGjmNbGdH0bGBr6b0VVZzHHGefn9AQ6lEkI',
+  table: 'daily_consumption'
+};
+/* ════════════════════════════════════════════ */
+
+const PALETTE = ['#4f8ef7','#7c5ef7','#34d399','#fbbf24','#f87171','#38bdf8','#a78bfa','#4ade80'];
+
+let allData = [];
+let charts = {};
+let activeMonth = '2026-04'; // currently selected month
+
+/* ── Fetch all data (paginated) ── */
+async function fetchAll() {
+  const PAGE = 1000;
+  let all = [], offset = 0, done = false;
+  while (!done) {
+    const res = await fetch(
+      `${CONFIG.url}/rest/v1/${CONFIG.table}?select=date,customer_name,customer_entity,industry_level1,owner_name,first_consume_time,daily_cost,budget&order=date.asc&limit=${PAGE}&offset=${offset}`,
+      { headers: { apikey: CONFIG.key, Authorization: `Bearer ${CONFIG.key}`, Accept: 'application/json', Prefer: 'count=none' } }
+    );
+    if (!res.ok) throw new Error(`HTTP ${res.status}: ${await res.text()}`);
+    const batch = await res.json();
+    all = all.concat(batch);
+    if (batch.length < PAGE) done = true;
+    else offset += PAGE;
+    const lt = document.getElementById('loading-text');
+    if (lt) lt.textContent = `加载中... 已获取 ${all.length} 条`;
+  }
+  return all;
+}
+
+/* ── Helpers ── */
+const fmt = v => new Intl.NumberFormat('zh-CN', { minimumFractionDigits: 0, maximumFractionDigits: 0 }).format(v);
+const fmtY = v => v >= 10000 ? (v/10000).toFixed(1)+'万' : fmt(v);
+const monthOf = s => s ? s.slice(0,7) : '';
+
+function getFiltered() {
+  return allData.filter(r => r.date.slice(0,7) === activeMonth);
+}
+
+/* ── ECharts shared theme ── */
+function baseOption() {
+  return {
+    backgroundColor: 'transparent',
+    textStyle: { fontFamily: 'Inter, system-ui, sans-serif', color: '#7a8196' },
+    grid: { left: 14, right: 14, top: 10, bottom: 10, containLabel: true },
+    tooltip: {
+      backgroundColor: '#1e2535',
+      borderColor: 'rgba(255,255,255,0.1)',
+      textStyle: { color: '#e8eaf0', fontSize: 12 },
+      extraCssText: 'border-radius:8px;box-shadow:0 4px 16px rgba(0,0,0,.4);padding:10px 14px'
+    },
+  };
+}
+
+function makeChart(id) {
+  if (charts[id]) charts[id].dispose();
+  charts[id] = echarts.init(document.getElementById(id), null, { renderer: 'canvas' });
+  return charts[id];
+}
+
+/* ── KPI ── */
+function getMonthOffset(month, offset) {
+  let [y, m] = month.split('-').map(Number);
+  m += offset;
+  while (m <= 0) { m += 12; y--; }
+  while (m > 12) { m -= 12; y++; }
+  return y + '-' + String(m).padStart(2,'0');
+}
+
+function renderKPI(filtered) {
+  const total = filtered.reduce((s,r) => s + parseFloat(r.daily_cost||0), 0);
+  const customers = new Set(filtered.map(r => r.customer_name)).size;
+  const owners = new Set(filtered.map(r => r.owner_name)).size;
+
+  // Dynamic month label
+  const [y, mo] = activeMonth.split('-');
+  const monthLabel = y.slice(2) + '年' + parseInt(mo) + '月';
+
+  document.getElementById('kpi-total-label').textContent = monthLabel + ' 总消耗';
+  document.getElementById('kpi-total').textContent = '¥' + fmtY(total);
+  document.getElementById('kpi-total-sub').textContent = fmt(filtered.length) + ' 条记录';
+  document.getElementById('kpi-customers').textContent = customers;
+  document.getElementById('kpi-customers-sub').textContent = monthLabel + ' 有消耗客户';
+  document.getElementById('kpi-owners').textContent = owners;
+  document.getElementById('kpi-owners-sub').textContent = monthLabel + ' 有数据运营';
+
+  // Retention rates: all use activeMonth as consumeMonth, dynamic offsets
+  const m1NewMonth = getMonthOffset(activeMonth, -1);
+  const m2NewMonth = getMonthOffset(activeMonth, -2);
+  const m3NewMonth = getMonthOffset(activeMonth, -3);
+  const m4NewMonth = getMonthOffset(activeMonth, -4);
+
+  const m1Rate = calcRetentionRate(allData, m1NewMonth, activeMonth);
+  const m2Rate = calcRetentionRate(allData, m2NewMonth, activeMonth);
+  const m3Rate = calcRetentionRate(allData, m3NewMonth, activeMonth);
+  const m4Rate = calcRetentionRate(allData, m4NewMonth, activeMonth);
+
+  const fmtMo = m => parseInt(m.slice(5)) + '月';
+
+  document.getElementById('kpi-m1').textContent = m1Rate >= 0 ? m1Rate.toFixed(1) + '%' : '—';
+  document.getElementById('kpi-m1-sub').textContent = fmtMo(m1NewMonth) + '新客 → ' + fmtMo(activeMonth) + '消耗 ≥ 1000';
+  document.getElementById('kpi-m2').textContent = m2Rate >= 0 ? m2Rate.toFixed(1) + '%' : '—';
+  document.getElementById('kpi-m2-sub').textContent = fmtMo(m2NewMonth) + '新客 → ' + fmtMo(activeMonth) + '消耗 ≥ 1000';
+  document.getElementById('kpi-m3').textContent = m3Rate >= 0 ? m3Rate.toFixed(1) + '%' : '—';
+  document.getElementById('kpi-m3-sub').textContent = fmtMo(m3NewMonth) + '新客 → ' + fmtMo(activeMonth) + '消耗 ≥ 1000';
+  document.getElementById('kpi-m4').textContent = m4Rate >= 0 ? m4Rate.toFixed(1) + '%' : '—';
+  document.getElementById('kpi-m4-sub').textContent = fmtMo(m4NewMonth) + '新客 → ' + fmtMo(activeMonth) + '消耗 ≥ 1000';
+
+  setBadge('kpi-m1-badge', m1Rate, 80);
+  setBadge('kpi-m2-badge', m2Rate, 50);
+  setBadge('kpi-m3-badge', m3Rate, 40);
+  setBadge('kpi-m4-badge', m4Rate, 30);
+}
+
+function calcRetentionRate(data, newMonth, consumeMonth) {
+  const newEntities = [...new Set(data.filter(r => monthOf(r.first_consume_time) === newMonth).map(r => r.customer_entity || r.customer_name))];
+  if (!newEntities.length) return -1;
+  const costMap = {};
+  data.filter(r => monthOf(r.date) === consumeMonth && newEntities.includes(r.customer_entity || r.customer_name))
+    .forEach(r => { const key = r.customer_entity || r.customer_name; costMap[key] = (costMap[key]||0) + parseFloat(r.daily_cost||0); });
+  const retained = newEntities.filter(c => (costMap[c]||0) >= 1000).length;
+  return retained * 100 / newEntities.length;
+}
+
+function setBadge(id, rate, target) {
+  const el = document.getElementById(id);
+  if (rate < 0) { el.textContent = ''; return; }
+  if (rate >= target) { el.className='kpi-badge up'; el.textContent='✓ 达标'; }
+  else if (rate >= target * 0.75) { el.className='kpi-badge warn'; el.textContent='↗ 接近目标'; }
+  else { el.className='kpi-badge down'; el.textContent='✕ 未达标'; }
+}
+
+/* ── Chart: Owners bar ── */
+/* ── Progress: Owner targets ── */
+const OWNER_TARGETS = {
+  'Lucas':    300000,
+  '潘子敬':   230000,
+  '洪钰杰':   200000,
+  '黄驰磊':   200000,
+  '韩晨燕':   200000,
+  '周欣悦':   120000,
+};
+const TEAM_TARGET = Object.values(OWNER_TARGETS).reduce((s,v) => s+v, 0);
+
+function getTimeProgress() {
+  // 用 activeMonth 中底表最新数据日期 / 该月总天数
+  const [y, m] = activeMonth.split('-').map(Number);
+  const totalDays = new Date(y, m, 0).getDate();
+  // Find latest date in activeMonth from data
+  const monthDates = allData.filter(r => r.date.slice(0,7) === activeMonth).map(r => r.date);
+  if (!monthDates.length) return 1; // no data = treat as full month (past month)
+  const latestDate = monthDates.reduce((max, d) => d > max ? d : max, '');
+  const latestDay = parseInt(latestDate.slice(8,10));
+  return Math.min(latestDay / totalDays, 1);
+}
+
+function renderOwners(filtered) {
+  // 只统计4月数据用于进度
+  const aprData = allData.filter(r => monthOf(r.date) === activeMonth);
+  const costMap = {};
+  aprData.forEach(r => { costMap[r.owner_name] = (costMap[r.owner_name]||0) + parseFloat(r.daily_cost||0); });
+
+  const timePct = getTimeProgress();
+  const teamCost = Object.values(costMap).reduce((s,v) => s+v, 0);
+  const teamPct = TEAM_TARGET > 0 ? teamCost / TEAM_TARGET : 0;
+
+  // Update time tag
+  const tag = document.getElementById('time-progress-tag');
+  if (tag) {
+    const [y, m] = activeMonth.split('-').map(Number);
+    const totalDays = new Date(y, m, 0).getDate();
+    const monthDates = allData.filter(r => r.date.slice(0,7) === activeMonth).map(r => r.date);
+    const latestDay = monthDates.length ? parseInt(monthDates.reduce((a,b)=>a>b?a:b).slice(8,10)) : totalDays;
+    tag.textContent = `时间进度 ${latestDay}/${totalDays}天 (${(timePct*100).toFixed(0)}%)`;
+  }
+
+  let html = '';
+
+  // Team summary
+  const teamColor = teamPct >= timePct ? '#34d399' : teamPct >= timePct * 0.85 ? '#fbbf24' : '#f87171';
+  html += `<div class="team-progress-card">
+    <div class="team-kpi"><div class="team-kpi-val" style="color:${teamColor}">¥${fmtY(teamCost)}</div><div class="team-kpi-label">团队实际消耗</div></div>
+    <div class="team-kpi"><div class="team-kpi-val">¥${fmtY(TEAM_TARGET)}</div><div class="team-kpi-label">团队月度目标</div></div>
+    <div class="team-kpi"><div class="team-kpi-val" style="color:${teamColor}">${(teamPct*100).toFixed(1)}%</div><div class="team-kpi-label">团队完成进度</div></div>
+    <div class="team-kpi"><div class="team-kpi-val" style="color:${teamPct>=timePct?'#34d399':'#f87171'}">${teamPct >= timePct ? '▲ 超前' : '▼ 滞后'} ${Math.abs((teamPct-timePct)*100).toFixed(1)}%</div><div class="team-kpi-label">vs 时间进度</div></div>
+  </div>`;
+
+  // Individual owners — each person has a unique brand color
+  const OWNER_COLORS = {
+    'Lucas':   '#4f8ef7',
+    '潘子敬':  '#a78bfa',
+    '洪钰杰':  '#34d399',
+    '黄驰磊':  '#fbbf24',
+    '韩晨燕':  '#f87171',
+    '周欣悦':  '#38bdf8',
+  };
+
+  const owners = Object.keys(OWNER_TARGETS);
+  owners.forEach((owner, i) => {
+    const cost = costMap[owner] || 0;
+    const target = OWNER_TARGETS[owner];
+    const displayPct = cost / target;
+    const baseColor = OWNER_COLORS[owner] || PALETTE[i % PALETTE.length];
+    const diff = displayPct - timePct;
+    const diffText = diff >= 0 ? `▲ 超前 ${(diff*100).toFixed(1)}%` : `▼ 滞后 ${Math.abs(diff*100).toFixed(1)}%`;
+    const diffColor = diff >= 0 ? '#34d399' : '#f87171';
+    // Dim the bar slightly if lagging, keep vivid if on track
+    const barOpacity = displayPct >= timePct * 0.85 ? 1 : 0.55;
+
+    html += `<div class="progress-item">
+      <div class="progress-header">
+        <span class="progress-name" style="display:flex;align-items:center;gap:6px">
+          <span style="width:8px;height:8px;border-radius:50%;background:${baseColor};flex-shrink:0"></span>
+          ${owner}
+        </span>
+        <span class="progress-nums">¥${fmtY(cost)} / ¥${fmtY(target)} &nbsp;<span style="color:${diffColor};font-size:11px">${diffText}</span></span>
+      </div>
+      <div class="progress-track">
+        <div class="progress-fill" style="width:${Math.min(displayPct,1)*100}%;background:${baseColor};opacity:${barOpacity}"></div>
+        <div class="progress-time-line" style="left:${(timePct*100).toFixed(1)}%"></div>
+      </div>
+      <div class="progress-footer">
+        <span style="color:var(--muted)">${(displayPct*100).toFixed(1)}% 完成</span>
+        <span style="color:var(--muted)">目标 ¥${fmtY(target)}</span>
+      </div>
+    </div>`;
+  });
+
+  const body = document.getElementById('progress-body');
+  if (body) body.innerHTML = html;
+}
+
+/* ── Chart: Daily trend ── */
+function renderDaily(filtered) {
+  const aprFiltered = allData.filter(r => monthOf(r.date) === activeMonth);
+  const [_dy, _dm] = activeMonth.split('-');
+  const _mLabel = _dy.slice(2) + '年' + parseInt(_dm) + '月';
+  const dtitle = document.getElementById('daily-chart-title');
+  const ddesc = document.getElementById('daily-chart-desc');
+  if (dtitle) dtitle.textContent = _mLabel + ' 每日总消耗趋势';
+  if (ddesc) ddesc.textContent = _mLabel + ' 逐日消耗汇总';
+  const map = {};
+  aprFiltered.forEach(r => { map[r.date] = (map[r.date]||0) + parseFloat(r.daily_cost||0); });
+  const dates = Object.keys(map).sort();
+  const vals = dates.map(d => Math.round(map[d]));
+
+  const c = makeChart('chart-daily');
+  c.setOption({ ...baseOption(),
+    xAxis: { type:'category', data: dates, axisLabel:{ color:'#7a8196', fontSize:11, rotate:30 }, axisLine:{ lineStyle:{color:'rgba(255,255,255,0.07)'} } },
+    yAxis: { type:'value', axisLabel:{ color:'#7a8196', fontSize:11, formatter: v => fmtY(v) }, splitLine:{ lineStyle:{color:'rgba(255,255,255,0.05)'} } },
+    tooltip: { ...baseOption().tooltip, trigger:'axis', formatter: ps => `${ps[0].axisValue}<br/>总消耗 ¥${fmt(ps[0].value)}` },
+    series: [{
+      type:'line', data: vals, smooth: true, symbol:'circle', symbolSize: 4,
+      lineStyle:{ color:'#4f8ef7', width:2 },
+      itemStyle:{ color:'#4f8ef7' },
+      areaStyle:{ color:{ type:'linear', x:0,y:0,x2:0,y2:1, colorStops:[{offset:0,color:'rgba(79,142,247,0.25)'},{offset:1,color:'rgba(79,142,247,0)'}] } }
+    }]
+  });
+}
+
+/* ── Chart: Industry pie ── */
+function renderIndustry(filtered) {
+  const map = {};
+  filtered.forEach(r => {
+    const k = r.industry_level1 || '未知';
+    map[k] = (map[k]||0) + parseFloat(r.daily_cost||0);
+  });
+  const data = Object.entries(map).sort((a,b)=>b[1]-a[1]).map(([name,value],i) => ({
+    name, value: Math.round(value),
+    itemStyle:{ color: PALETTE[i % PALETTE.length] }
+  }));
+
+  const c = makeChart('chart-industry');
+  c.setOption({ ...baseOption(),
+    tooltip: { ...baseOption().tooltip, formatter: p => `${p.name}<br/>¥${fmt(p.value)}<br/>${p.percent.toFixed(1)}%` },
+    legend: { orient:'vertical', right:0, top:'center', textStyle:{color:'#7a8196', fontSize:11}, itemWidth:10, itemHeight:10 },
+    series: [{
+      type:'pie', radius:['40%','68%'], center:['38%','50%'],
+      data, label:{ show:false },
+      emphasis:{ itemStyle:{ shadowBlur:8, shadowColor:'rgba(0,0,0,.4)' } }
+    }]
+  });
+}
+
+/* ── Chart: Cohort distribution ── */
+function renderCohort() {
+  const newCustomers = [...new Set(allData.filter(r => monthOf(r.first_consume_time) === newMonth).map(r => r.customer_entity || r.customer_name))];
+  const costMap = {};
+  allData.filter(r => monthOf(r.date) === '2026-04' && newCustomers.includes(r.customer_entity || r.customer_name))
+    .forEach(r => { const key = r.customer_entity || r.customer_name; costMap[key] = (costMap[key]||0) + parseFloat(r.daily_cost||0); });
+
+  const buckets = { '0': 0, '0–500': 0, '500–1000': 0, '1000–5000': 0, '5000+': 0 };
+  newCustomers.forEach(c => {
+    const v = costMap[c]||0;
+    if (v === 0) buckets['0']++;
+    else if (v < 500) buckets['0–500']++;
+    else if (v < 1000) buckets['500–1000']++;
+    else if (v < 5000) buckets['1000–5000']++;
+    else buckets['5000+']++;
+  });
+
+  const labels = Object.keys(buckets);
+  const vals = Object.values(buckets);
+  const colors = ['#f87171','#fbbf24','#fbbf24','#34d399','#4f8ef7'];
+
+  const c = makeChart('chart-cohort');
+  c.setOption({ ...baseOption(),
+    xAxis: { type:'category', data: labels, axisLabel:{color:'#7a8196',fontSize:12}, axisLine:{lineStyle:{color:'rgba(255,255,255,0.07)'}} },
+    yAxis: { type:'value', axisLabel:{color:'#7a8196',fontSize:11}, splitLine:{lineStyle:{color:'rgba(255,255,255,0.05)'}}, minInterval:1 },
+    tooltip: { ...baseOption().tooltip, formatter: p => `消耗区间 ${p.name}<br/>客户数：${p.value}` },
+    series: [{
+      type:'bar', data: vals, barMaxWidth:52,
+      itemStyle: { color: p => colors[p.dataIndex], borderRadius:[4,4,0,0] },
+      label: { show:true, position:'top', color:'#7a8196', fontSize:12 }
+    }]
+  });
+}
+
+/* ── Chart: Retention by owner ── */
+function buildRetentionTable(newMonth, consumeMonth, target, tableElId, prefix) {
+  const OWNER_COLORS = {'Lucas':'#4f8ef7','潘子敬':'#a78bfa','洪钰杰':'#34d399','黄驰磊':'#fbbf24','韩晨燕':'#f87171','周欣悦':'#38bdf8'};
+  const newRows = allData.filter(r => monthOf(r.first_consume_time) === newMonth);
+  // Use fixed OWNER_TARGETS order for consistency across all modules
+  const owners = Object.keys(OWNER_TARGETS).filter(o =>
+    newRows.some(r => r.owner_name === o)
+  );
+
+  const costMap = {};
+  allData.filter(r => monthOf(r.date) === consumeMonth)
+    .forEach(r => { const k = r.customer_entity || r.customer_name; costMap[k] = (costMap[k]||0) + parseFloat(r.daily_cost||0); });
+
+  const ownerData = owners.map(owner => {
+    const seen = {};
+    newRows.filter(r => r.owner_name === owner).forEach(r => {
+      const entity = r.customer_entity || r.customer_name;
+      if (!seen[entity]) seen[entity] = r.customer_name;
+    });
+    const customers = Object.entries(seen).map(([entity, dispName]) => ({
+      entity, dispName, cost: costMap[entity]||0, passed: (costMap[entity]||0) >= 1000
+    })).sort((a,b) => b.cost - a.cost);
+    const total = customers.length;
+    const retained = customers.filter(c => c.passed).length;
+    const rate = total ? Math.round(retained*1000/total)/10 : 0;
+    const needed = Math.ceil(total * target / 100) - retained; // how many more needed
+    return { owner, total, retained, rate, needed: Math.max(0, needed), customers };
+  }); // order follows OWNER_TARGETS
+
+  let html = '';
+  ownerData.forEach((od, idx) => {
+    const color = OWNER_COLORS[od.owner] || '#888';
+    const rateClass = od.rate >= target ? 'pass' : od.rate >= target * 0.75 ? 'warn' : 'fail';
+    const barColor = od.rate >= target ? '#34d399' : od.rate >= target * 0.75 ? '#fbbf24' : '#f87171';
+    const barPct = Math.min(od.rate / target * 100, 100).toFixed(1);
+    const failed = od.customers.filter(c => !c.passed);
+    const passed = od.customers.filter(c => c.passed);
+    const tableId = prefix + '-tbl-' + idx;
+    const chevId = prefix + '-chev-' + idx;
+    const gapText = od.rate >= target
+      ? '<span style="color:#34d399">✓ 已达标</span>'
+      : `<span style="color:#f87171">还差 <b>${od.needed}</b> 个客户</span>`;
+
+    html += `<div class="ret-section">
+      <div class="ret-owner-header" onclick="toggleRetTable('${tableId}','${chevId}')">
+        <div style="flex:1">
+          <div style="display:flex;align-items:center;justify-content:space-between">
+            <span class="ret-owner-left">
+              <span class="ret-owner-dot" style="background:${color}"></span>
+              ${od.owner}
+              <span style="color:var(--muted);font-size:12px;font-weight:400">${od.retained}/${od.total} 客户留存</span>
+            </span>
+            <span style="display:flex;align-items:center;gap:10px">
+              <span class="ret-owner-rate ${rateClass}">${od.rate}%</span>
+              <span class="ret-chevron" id="${chevId}">▶</span>
+            </span>
+          </div>
+          <div class="ret-progress-wrap">
+            <div class="ret-progress-track">
+              <div class="ret-progress-fill" style="width:${barPct}%;background:${barColor}"></div>
+            </div>
+            <span class="ret-gap-badge">${gapText}</span>
+          </div>
+        </div>
+      </div>
+      <table class="ret-table" id="${tableId}">
+        <thead><tr>
+          <th>客户名称</th><th id="ret-consume-th">消耗</th><th>状态</th>
+        </tr></thead>
+        <tbody>`;
+
+    [...failed, ...passed].forEach(c => {
+      const statusClass = c.passed ? 'pass' : 'fail';
+      const statusText = c.passed ? '✓ 已留存' : '✕ 未留存';
+      const rowClass = c.passed ? '' : 'failed';
+      html += `<tr class="${rowClass}">
+        <td>${c.dispName}</td>
+        <td style="font-family:var(--mono)">¥${fmt(Math.round(c.cost))}</td>
+        <td><span class="ret-status ${statusClass}">${statusText}</span></td>
+      </tr>`;
+    });
+
+    html += `</tbody></table></div>`;
+  });
+
+  // Update consume month header
+  const thEl = document.getElementById('ret-consume-th');
+  if (thEl) thEl.textContent = parseInt(consumeMonth.slice(5)) + '月消耗';
+  const el = document.getElementById(tableElId);
+  if (el) el.innerHTML = html;
+}
+
+/* ── Retention detail: monthly breakdown + ARPU ── */
+function buildRetentionDetail(newMonth, consumeMonth, detailElId, prefix) {
+  const OWNER_COLORS = {'Lucas':'#4f8ef7','潘子敬':'#a78bfa','洪钰杰':'#34d399','黄驰磊':'#fbbf24','韩晨燕':'#f87171','周欣悦':'#38bdf8'};
+  const fmt = v => new Intl.NumberFormat('zh-CN',{maximumFractionDigits:0}).format(v);
+  const fmtD = v => Math.round(v * 10) / 10;
+
+  // Determine which months to show: from newMonth up to consumeMonth
+  function monthRange(start, end) {
+    const months = [];
+    let [y, m] = start.split('-').map(Number);
+    const [ey, em] = end.split('-').map(Number);
+    while (y < ey || (y === ey && m <= em)) {
+      months.push(`${y}-${String(m).padStart(2,'0')}`);
+      m++; if (m > 12) { m = 1; y++; }
+    }
+    return months;
+  }
+  const months = monthRange(newMonth, consumeMonth);
+
+  const newRows = allData.filter(r => monthOf(r.first_consume_time) === newMonth);
+  const owners = [...new Set(newRows.map(r => r.owner_name))].sort();
+
+  // Build entity base info from newRows
+  const entityInfo = {};
+  newRows.forEach(r => {
+    const entity = r.customer_entity || r.customer_name;
+    if (!entityInfo[entity]) entityInfo[entity] = {
+      owner: r.owner_name, accounts: new Set(),
+      firstDate: r.first_consume_time.slice(0,10),
+      lastDate: r.date,
+      monthlyCost: {}, monthlyBudget: {}
+    };
+    entityInfo[entity].accounts.add(r.customer_name);
+    if (r.date > entityInfo[entity].lastDate) entityInfo[entity].lastDate = r.date;
+  });
+
+  // Add all months cost & budget
+  months.forEach(mo => {
+    allData.filter(r => monthOf(r.date) === mo).forEach(r => {
+      const entity = r.customer_entity || r.customer_name;
+      if (entityInfo[entity]) {
+        entityInfo[entity].monthlyCost[mo] = (entityInfo[entity].monthlyCost[mo] || 0) + parseFloat(r.daily_cost || 0);
+        entityInfo[entity].monthlyBudget[mo] = (entityInfo[entity].monthlyBudget[mo] || 0) + parseFloat(r.budget || 0);
+        if (r.date > entityInfo[entity].lastDate) entityInfo[entity].lastDate = r.date;
+      }
+    });
+  });
+
+  // Compute total & ARPU using consumeMonth data
+  Object.values(entityInfo).forEach(e => {
+    e.totalCost = e.monthlyCost[consumeMonth] || 0;
+    e.totalBudget = e.monthlyBudget[consumeMonth] || 0;
+    e.investDays = Math.max(1, Math.round((new Date(e.lastDate) - new Date(e.firstDate)) / 86400000) + 1);
+    e.arpu = e.totalCost / e.investDays;
+    e.dailyBudget = e.totalBudget / e.investDays;
+  });
+
+  // Group by owner
+  const ownerMap = {};
+  owners.forEach(o => { ownerMap[o] = []; });
+  Object.entries(entityInfo).forEach(([entity, info]) => {
+    if (ownerMap[info.owner]) ownerMap[info.owner].push({entity, ...info});
+  });
+
+  // Month labels (e.g. "03月" "04月")
+  const monthLabels = months.map(m => m.slice(5) + '月');
+
+  let html = `<p style="font-size:12px;font-weight:600;color:var(--muted);margin-bottom:10px;text-transform:uppercase;letter-spacing:.05em">分月消耗明细（按主体）</p>`;
+
+  owners.forEach((owner, idx) => {
+    const color = OWNER_COLORS[owner] || '#888';
+    const entities = (ownerMap[owner] || []).sort((a,b) => b.totalCost - a.totalCost);
+    if (!entities.length) return;
+
+    const totalConsumeCost = entities.reduce((s,e) => s + e.totalCost, 0);
+    const maxArpu = Math.max(1, ...entities.map(e => e.arpu));
+    const tableId = detailElId + '-tbl-' + idx;
+    const chevId = detailElId + '-chev-' + idx;
+
+    // Monthly totals for this owner
+    const ownerMonthlyTotals = months.map(mo =>
+      entities.reduce((s,e) => s + (e.monthlyCost[mo] || 0), 0)
+    );
+
+    html += `<div class="nc-section">
+      <div class="nc-owner-header" onclick="toggleRetTable('${tableId}','${chevId}')">
+        <span class="nc-owner-left">
+          <span style="width:8px;height:8px;border-radius:50%;background:${color};flex-shrink:0;display:inline-block"></span>
+          ${owner}
+          <span class="nc-meta">${entities.length} 个主体</span>
+        </span>
+        <span class="nc-kpis" style="gap:20px">
+          ${months.map((mo, i) => `
+            <span class="nc-kpi">
+              <div class="nc-kpi-val" style="${mo === consumeMonth ? 'color:' + color : 'color:var(--muted)'}">¥${fmt(Math.round(ownerMonthlyTotals[i]))}</div>
+              <div class="nc-kpi-label">${mo.slice(5)}月消耗</div>
+            </span>`).join('')}
+          <span class="ret-chevron" id="${chevId}">▶</span>
+        </span>
+      </div>
+      <table class="nc-table" id="${tableId}">
+        <thead><tr>
+          <th>客户主体</th>
+          <th>子账号</th>
+          <th>首消日期</th>
+          <th>最后活跃</th>
+          <th>投放天数</th>
+          <th>日均预算</th>
+          ${monthLabels.map(ml => `<th>${ml}消耗</th>`).join('')}
+          <th>日ARPU</th>
+        </tr></thead>
+        <tbody>`;
+
+    entities.forEach(e => {
+      const lowCost = e.totalCost < 1000;
+      const rowBg = lowCost ? 'background:rgba(248,113,113,0.06)' : '';
+      const acctList = [...e.accounts].join('、');
+      const multiAccounts = e.accounts.size > 1;
+      const barPct = Math.min(e.arpu / maxArpu * 100, 100).toFixed(0);
+
+      const monthlyCells = months.map((mo, i) => {
+        const cost = e.monthlyCost[mo] || 0;
+        const isConsumeMonth = mo === consumeMonth;
+        const style = isConsumeMonth
+          ? (lowCost ? 'font-family:monospace;font-weight:600;color:#f87171' : 'font-family:monospace;font-weight:600')
+          : 'font-family:monospace;color:var(--muted)';
+        return `<td style="${style}">¥${fmt(Math.round(cost))}${isConsumeMonth && lowCost ? '<br><span style="font-size:10px;color:#f87171">不足1000</span>' : ''}</td>`;
+      }).join('');
+
+      const stillActive = e.lastDate >= '2026-05-01';
+      html += `<tr style="${rowBg}">
+        <td>
+          ${lowCost ? '<span style="color:#f87171;font-size:11px;margin-right:4px">⚠</span>' : ''}
+          ${e.entity}
+          ${multiAccounts ? `<span class="multi-badge">${e.accounts.size}个账号</span>` : ''}
+        </td>
+        <td style="font-size:11px;color:var(--muted);max-width:150px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="${acctList}">${acctList}</td>
+        <td>${e.firstDate}</td>
+        <td>${e.lastDate}${stillActive ? ' <span style="color:#34d399;font-size:10px">●</span>' : ''}</td>
+        <td style="font-family:monospace">${e.investDays}天</td>
+        <td style="font-family:monospace">¥${fmtD(e.dailyBudget)}</td>
+        ${monthlyCells}
+        <td>
+          <div class="nc-arpu-bar">
+            <div class="nc-arpu-track"><div class="nc-arpu-fill" style="width:${barPct}%;background:${color}"></div></div>
+            <span style="font-family:monospace;color:${color}">¥${fmtD(e.arpu)}</span>
+          </div>
+        </td>
+      </tr>`;
+    });
+
+    html += '</tbody></table></div>';
+  });
+
+  const el = document.getElementById(detailElId);
+  if (el) el.innerHTML = html;
+}
+
+function renderRetention() {
+  const consumeM = activeMonth;
+  const newM = getMonthOffset(activeMonth, -1);
+  buildRetentionTable(newM, consumeM, 80, 'retention-table', 'ret1');
+  buildRetentionDetail(newM, consumeM, 'ret-detail-1', 'rdetail1');
+  // Update card desc
+  const el = document.querySelector('#retention-table')?.closest('.chart-card')?.querySelector('.chart-desc');
+  if (el) el.textContent = newM.slice(5)+'月新客 → '+consumeM.slice(5)+'月消耗，≥1000 为留存完成';
+}
+
+function toggleRetTable(tableId, chevId) {
+  const tbl = document.getElementById(tableId);
+  const chev = document.getElementById(chevId);
+  if (!tbl) return;
+  const open = tbl.classList.toggle('open');
+  if (chev) chev.classList.toggle('open', open);
+}
+
+/* ── Chart: M2 留存 by owner ── */
+function renderRetention2() {
+  const consumeM = activeMonth;
+  const newM = getMonthOffset(activeMonth, -2);
+  buildRetentionTable(newM, consumeM, 50, 'retention2-table', 'ret2');
+  buildRetentionDetail(newM, consumeM, 'ret-detail-2', 'rdetail2');
+  const el = document.querySelector('#retention2-table')?.closest('.chart-card')?.querySelector('.chart-desc');
+  if (el) el.textContent = newM.slice(5)+'月新客 → '+consumeM.slice(5)+'月消耗，≥1000 为留存完成';
+}
+
+/* ── Chart: Owner daily trend (April) ── */
+function renderOwnerDaily() {
+  const aprData = allData.filter(r => monthOf(r.date) === activeMonth);
+  const dates = [...new Set(aprData.map(r => r.date))].sort();
+  const owners = Object.keys(OWNER_TARGETS);
+
+  const OWNER_COLORS = {
+    'Lucas':  '#4f8ef7',
+    '潘子敬': '#a78bfa',
+    '洪钰杰': '#34d399',
+    '黄驰磊': '#fbbf24',
+    '韩晨燕': '#f87171',
+    '周欣悦': '#38bdf8',
+  };
+
+  // Build per-owner per-day cost map
+  const dataMap = {};
+  owners.forEach(o => { dataMap[o] = {}; });
+  aprData.forEach(r => {
+    if (dataMap[r.owner_name]) {
+      dataMap[r.owner_name][r.date] = (dataMap[r.owner_name][r.date]||0) + parseFloat(r.daily_cost||0);
+    }
+  });
+
+  const series = owners.map(owner => ({
+    name: owner,
+    type: 'line',
+    smooth: true,
+    symbol: 'circle',
+    symbolSize: 4,
+    data: dates.map(d => Math.round(dataMap[owner][d]||0)),
+    lineStyle: { color: OWNER_COLORS[owner]||'#999', width: 2 },
+    itemStyle: { color: OWNER_COLORS[owner]||'#999' },
+    areaStyle: { color: { type:'linear', x:0, y:0, x2:0, y2:1, colorStops:[
+      { offset:0, color: (OWNER_COLORS[owner]||'#999') + '30' },
+      { offset:1, color: (OWNER_COLORS[owner]||'#999') + '00' }
+    ]}}
+  }));
+
+  const c = makeChart('chart-owner-daily');
+  c.setOption({ ...baseOption(),
+    legend: {
+      data: owners,
+      textStyle: { color:'#7a8196', fontSize:12 },
+      icon: 'circle',
+      itemWidth: 8, itemHeight: 8,
+      top: 0,
+      formatter: name => {
+        const color = OWNER_COLORS[name];
+        return name;
+      }
+    },
+    grid: { left:14, right:14, top:36, bottom:10, containLabel:true },
+    xAxis: {
+      type: 'category',
+      data: dates.map(d => d.slice(5)),
+      axisLabel: { color:'#7a8196', fontSize:11, rotate:30 },
+      axisLine: { lineStyle:{ color:'rgba(255,255,255,0.07)' } }
+    },
+    yAxis: {
+      type: 'value',
+      axisLabel: { color:'#7a8196', fontSize:11, formatter: v => fmtY(v) },
+      splitLine: { lineStyle:{ color:'rgba(255,255,255,0.05)' } }
+    },
+    tooltip: {
+      ...baseOption().tooltip,
+      trigger: 'axis',
+      formatter: params => {
+        let s = params[0].axisValue + '<br/>';
+        params.forEach(p => {
+          s += `<span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${p.color};margin-right:5px"></span>${p.seriesName}: ¥${fmt(p.value)}<br/>`;
+        });
+        return s;
+      }
+    },
+    series
+  });
+}
+
+/* ── New Customer Monitor ── */
+function renderNewCustomers() {
+  const OWNER_COLORS = {'Lucas':'#4f8ef7','潘子敬':'#a78bfa','洪钰杰':'#34d399','黄驰磊':'#fbbf24','韩晨燕':'#f87171','周欣悦':'#38bdf8'};
+  // Update title dynamically
+  const [_y, _m] = activeMonth.split('-');
+  const _mLabel = _y.slice(2) + '年' + parseInt(_m) + '月';
+  const ncTitle = document.getElementById('newcust-title');
+  const ncDesc = document.getElementById('newcust-desc');
+  if (ncTitle) ncTitle.textContent = _mLabel + ' 新客监控';
+  if (ncDesc) ncDesc.textContent = _mLabel + ' 新客主体数 · 日ARPU = 累计消耗 / 主体数 / 投放天数';
+  const newRows = allData.filter(r => monthOf(r.first_consume_time) === activeMonth);
+  const owners = Object.keys(OWNER_TARGETS).filter(o =>
+    newRows.some(r => r.owner_name === o)
+  );
+
+  // Group by owner -> entity
+  const ownerMap = {};
+  owners.forEach(o => { ownerMap[o] = {}; });
+  newRows.forEach(r => {
+    const owner = r.owner_name;
+    if (!ownerMap[owner]) ownerMap[owner] = {};
+    const entity = r.customer_entity || r.customer_name;
+    if (!ownerMap[owner][entity]) {
+      ownerMap[owner][entity] = {
+        entity, accounts: new Set(), firstDate: r.first_consume_time, lastDate: r.date,
+        totalCost: 0, totalBudget: 0
+      };
+    }
+    ownerMap[owner][entity].accounts.add(r.customer_name);
+    ownerMap[owner][entity].totalCost += parseFloat(r.daily_cost || 0);
+    ownerMap[owner][entity].totalBudget += parseFloat(r.budget || 0);
+    if (r.date > ownerMap[owner][entity].lastDate) ownerMap[owner][entity].lastDate = r.date;
+    if (r.first_consume_time < ownerMap[owner][entity].firstDate) ownerMap[owner][entity].firstDate = r.first_consume_time;
+  });
+
+  const fmt = v => new Intl.NumberFormat('zh-CN', {maximumFractionDigits:0}).format(v);
+  const fmtD = v => Math.round(v * 10) / 10;
+
+  let html = '';
+  owners.forEach((owner, idx) => {
+    const color = OWNER_COLORS[owner] || '#888';
+    const entityMap = ownerMap[owner] || {};
+    const entities = Object.values(entityMap).sort((a,b) => b.totalCost - a.totalCost);
+    const entityCount = entities.length;
+    if (entityCount === 0) return;
+
+    // Owner-level ARPU: total cost / entity count / avg invest days
+    const totalCost = entities.reduce((s,e) => s + e.totalCost, 0);
+    const avgInvestDays = entities.reduce((s,e) => {
+      const days = Math.max(1, Math.round((new Date(e.lastDate) - new Date(e.firstDate.slice(0,10))) / 86400000) + 1);
+      return s + days;
+    }, 0) / entityCount;
+    const ownerArpu = totalCost / entityCount / Math.max(1, avgInvestDays);
+
+    // Max ARPU for bar scale
+    const maxEntityArpu = Math.max(...entities.map(e => {
+      const days = Math.max(1, Math.round((new Date(e.lastDate) - new Date(e.firstDate.slice(0,10))) / 86400000) + 1);
+      return e.totalCost / days;
+    }));
+
+    const tableId = 'nc-tbl-' + idx;
+    const chevId = 'nc-chev-' + idx;
+
+    html += `<div class="nc-section">
+      <div class="nc-owner-header" onclick="toggleRetTable('${tableId}','${chevId}')">
+        <span class="nc-owner-left">
+          <span style="width:8px;height:8px;border-radius:50%;background:${color};flex-shrink:0;display:inline-block"></span>
+          ${owner}
+          <span class="nc-meta">${entityCount} 个新客主体</span>
+        </span>
+        <span class="nc-kpis">
+          <span class="nc-kpi">
+            <div class="nc-kpi-val">¥${fmt(Math.round(totalCost))}</div>
+            <div class="nc-kpi-label">新客总消耗</div>
+          </span>
+          <span class="nc-kpi">
+            <div class="nc-kpi-val" style="color:${color}">¥${fmtD(ownerArpu)}</div>
+            <div class="nc-kpi-label">日ARPU均值</div>
+          </span>
+          <span class="ret-chevron" id="${chevId}">▶</span>
+        </span>
+      </div>
+      <table class="nc-table" id="${tableId}">
+        <thead><tr>
+          <th>客户主体</th>
+          <th>子账号</th>
+          <th>首消日期</th>
+          <th>最后活跃</th>
+          <th>投放天数</th>
+          <th>日均预算</th>
+          <th>累计消耗</th>
+          <th>日ARPU</th>
+        </tr></thead>
+        <tbody>`;
+
+    entities.forEach(e => {
+      const investDays = Math.max(1, Math.round((new Date(e.lastDate) - new Date(e.firstDate.slice(0,10))) / 86400000) + 1);
+      const arpu = e.totalCost / investDays;
+      const dailyBudget = e.totalBudget / investDays;
+      const barPct = maxEntityArpu > 0 ? Math.min(arpu / maxEntityArpu * 100, 100).toFixed(0) : 0;
+      const multiAccounts = e.accounts.size > 1;
+      const acctList = [...e.accounts].join('、');
+      const stillActive = e.lastDate >= '2026-05-01';
+      const lowCost = e.totalCost < 1000;
+      const rowBg = lowCost ? 'background:rgba(248,113,113,0.06)' : '';
+      const activeStyle = stillActive ? rowBg : `color:var(--muted);${rowBg}`;
+
+      html += `<tr style="${activeStyle}">
+        <td>
+          ${lowCost ? '<span style="color:#f87171;font-size:11px;margin-right:4px">⚠</span>' : ''}
+          ${e.entity}
+          ${multiAccounts ? `<span class="multi-badge">${e.accounts.size}个账号</span>` : ''}
+        </td>
+        <td style="font-size:11px;color:var(--muted);max-width:200px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="${acctList}">${acctList}</td>
+        <td>${e.firstDate.slice(0,10)}</td>
+        <td>${e.lastDate}${stillActive ? ' <span style="color:#34d399;font-size:10px">●</span>' : ''}</td>
+        <td style="font-family:monospace">${investDays}天</td>
+        <td style="font-family:monospace">¥${fmtD(dailyBudget)}</td>
+        <td style="font-family:monospace${lowCost ? ';color:#f87171' : ''}">¥${fmt(Math.round(e.totalCost))}${lowCost ? ' <span style="font-size:10px;color:#f87171">不足1000</span>' : ''}</td>
+        <td>
+          <div class="nc-arpu-bar">
+            <div class="nc-arpu-track"><div class="nc-arpu-fill" style="width:${barPct}%;background:${color}"></div></div>
+            <span style="font-family:monospace;color:${color}">¥${fmtD(arpu)}</span>
+          </div>
+        </td>
+      </tr>`;
+    });
+
+    html += '</tbody></table></div>';
+  });
+
+  const el = document.getElementById('newcust-table');
+  if (el) el.innerHTML = html;
+}
+
+/* ── Util: heatmap cell color ── */
+function utilColor(pct) {
+  if (pct >= 90) return {bg:'#14532d', text:'#86efac'};
+  if (pct >= 80) return {bg:'#166534', text:'#bbf7d0'};
+  if (pct >= 70) return {bg:'#1f6b38', text:'#d1fae5'};
+  if (pct >= 60) return {bg:'#854d0e', text:'#fde68a'};
+  if (pct >= 40) return {bg:'#7f1d1d', text:'#fca5a5'};
+  return {bg:'#450a0a', text:'#f87171'};
+}
+
+/* ── Util: render line + heatmap ── */
+function renderUtilization() {
+  const LOW_THRESH = 70;
+  const aprData = allData.filter(r => monthOf(r.date) === activeMonth && r.budget > 0);
+  if (!aprData.length) return;
+
+  const owners = Object.keys(OWNER_TARGETS);
+  const OWNER_COLORS_U = {'Lucas':'#4f8ef7','潘子敬':'#a78bfa','洪钰杰':'#34d399','黄驰磊':'#fbbf24','韩晨燕':'#f87171','周欣悦':'#38bdf8'};
+  const dates = [...new Set(aprData.map(r => r.date))].sort();
+
+  // Build per-owner per-date data
+  const byOwnerDate = {};
+  owners.forEach(o => { byOwnerDate[o] = {}; });
+  aprData.forEach(r => {
+    if (!byOwnerDate[r.owner_name]) return;
+    if (!byOwnerDate[r.owner_name][r.date]) byOwnerDate[r.owner_name][r.date] = [];
+    const pct = Math.round(parseFloat(r.daily_cost) / parseFloat(r.budget) * 100);
+    byOwnerDate[r.owner_name][r.date].push({ name: r.customer_name, cost: parseFloat(r.daily_cost), budget: parseFloat(r.budget), pct });
+  });
+
+  // Daily avg per owner
+  const dailyAvg = {};
+  owners.forEach(o => {
+    dailyAvg[o] = dates.map(d => {
+      const rows = byOwnerDate[o][d] || [];
+      if (!rows.length) return null;
+      return Math.round(rows.reduce((s,r) => s + r.pct, 0) / rows.length);
+    });
+  });
+
+  // Find consecutive low-util accounts (same customer_name low on 2+ consecutive days)
+  const consecLow = {}; // owner -> Set of customer_names
+  owners.forEach(o => {
+    const streaks = {};
+    dates.forEach(d => {
+      const lowAccts = (byOwnerDate[o][d] || []).filter(r => r.pct < LOW_THRESH).map(r => r.name);
+      lowAccts.forEach(name => {
+        streaks[name] = (streaks[name] || 0) + 1;
+      });
+      // Reset streak for accounts NOT low today
+      Object.keys(streaks).forEach(name => {
+        if (!lowAccts.includes(name)) streaks[name] = 0;
+      });
+    });
+    consecLow[o] = new Set(Object.keys(streaks).filter(name => streaks[name] >= 2));
+  });
+
+  // ── Line chart ──
+  if (charts['util-line']) charts['util-line'].dispose();
+  charts['util-line'] = echarts.init(document.getElementById('chart-util-line'));
+  charts['util-line'].setOption({
+    backgroundColor: 'transparent',
+    textStyle: { fontFamily: 'Inter,system-ui,sans-serif', color: '#7a8196' },
+    legend: { data: owners, textStyle: { color:'#7a8196', fontSize:12 }, icon:'circle', itemWidth:8, itemHeight:8, top:0 },
+    grid: { left:14, right:14, top:36, bottom:10, containLabel:true },
+    xAxis: { type:'category', data: dates.map(d=>d.slice(5)), axisLabel:{ color:'#7a8196', fontSize:11, rotate:30 }, axisLine:{ lineStyle:{ color:'rgba(255,255,255,0.07)' } } },
+    yAxis: { type:'value', max:120, axisLabel:{ color:'#7a8196', fontSize:11, formatter:v=>v+'%' }, splitLine:{ lineStyle:{ color:'rgba(255,255,255,0.05)' } } },
+    tooltip: {
+      backgroundColor:'#1e2535', borderColor:'rgba(255,255,255,0.1)',
+      textStyle:{ color:'#e8eaf0', fontSize:12 }, trigger:'axis',
+      formatter: params => {
+        let s = params[0].axisValue + '<br/>';
+        params.filter(p=>p.seriesName !== '60%预警线').forEach(p => {
+          s += `<span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${p.color};margin-right:5px"></span>${p.seriesName}: ${p.value ?? '-'}%<br/>`;
+        });
+        return s;
+      }
+    },
+    series: [
+      ...owners.map(o => ({
+        name: o, type:'line', smooth:true, symbol:'circle', symbolSize:4,
+        data: dailyAvg[o],
+        lineStyle: { color: OWNER_COLORS_U[o], width:2 },
+        itemStyle: { color: OWNER_COLORS_U[o] },
+        connectNulls: true,
+      })),
+      { name:'60%预警线', type:'line', data: dates.map(()=>60),
+        lineStyle:{ color:'rgba(248,113,113,0.4)', type:'dashed', width:1.5 },
+        itemStyle:{ color:'transparent' }, symbol:'none' }
+    ]
+  });
+
+  // ── Heatmap ──
+  const wrap = document.getElementById('util-heatmap-wrap');
+  let html = '<table class="util-heatmap-table"><thead><tr><th></th>';
+  dates.forEach(d => { html += `<th>${d.slice(5)}</th>`; });
+  html += '</tr></thead><tbody>';
+
+  owners.forEach(owner => {
+    const color = OWNER_COLORS_U[owner] || '#888';
+    html += `<tr><td class="owner-cell"><span style="color:${color}">${owner}</span></td>`;
+    dates.forEach((d, i) => {
+      const rows = byOwnerDate[owner][d] || [];
+      const avg = dailyAvg[owner][i];
+      if (avg === null) { html += '<td></td>'; return; }
+      const {bg, text} = utilColor(avg);
+      const lowCount = rows.filter(r => r.pct < LOW_THRESH).length;
+      const dot = lowCount > 0 ? `<span class="warn-dot">${lowCount}</span>` : '';
+      html += `<td style="padding:1px"><div class="util-cell" style="background:${bg};color:${text}" onclick="showUtilDetail('${owner}','${d}')" title="${owner} ${d}: ${avg}%">${avg}${dot}</div></td>`;
+    });
+    html += '</tr>';
+  });
+  html += '</tbody></table>';
+  wrap.innerHTML = html;
+
+  // Store for detail panel
+  window._utilByOwnerDate = byOwnerDate;
+  window._utilConsecLow = consecLow;
+  window._utilLowThresh = LOW_THRESH;
+}
+
+function showUtilDetail(owner, date) {
+  const panel = document.getElementById('util-detail-panel');
+  const byOwnerDate = window._utilByOwnerDate || {};
+  const consecLow = window._utilConsecLow || {};
+  const LOW_THRESH = window._utilLowThresh || 60;
+  const rows = (byOwnerDate[owner] || {})[date] || [];
+  const lowRows = rows.filter(r => r.pct < LOW_THRESH).sort((a,b) => a.pct - b.pct);
+  const consecSet = consecLow[owner] || new Set();
+
+  const fmt = v => new Intl.NumberFormat('zh-CN',{maximumFractionDigits:0}).format(v);
+  const OWNER_COLORS_U = {'Lucas':'#4f8ef7','潘子敬':'#a78bfa','洪钰杰':'#34d399','黄驰磊':'#fbbf24','韩晨燕':'#f87171','周欣悦':'#38bdf8'};
+  const color = OWNER_COLORS_U[owner] || '#888';
+
+  let html = `<div class="util-detail-title"><span style="color:${color}">● ${owner}</span> · ${date} · 低利用率账户（<${LOW_THRESH}%）共 ${lowRows.length} 个</div>`;
+
+  if (lowRows.length === 0) {
+    html += '<p style="color:var(--muted);font-size:13px">🎉 当天无低利用率账户</p>';
+  } else {
+    const consec = lowRows.filter(r => consecSet.has(r.name));
+    const normal = lowRows.filter(r => !consecSet.has(r.name));
+
+    if (consec.length > 0) {
+      html += `<div style="margin-bottom:8px;font-size:12px;color:#f87171;font-weight:500">⚠ 连续2天以上低利用（${consec.length}个账户）</div>`;
+      html += '<table class="util-detail-table"><thead><tr><th>账户名称</th><th>消耗</th><th>预算</th><th>使用率</th><th></th></tr></thead><tbody>';
+      consec.forEach(r => {
+        html += `<tr style="background:rgba(248,113,113,0.05)">
+          <td>${r.name}</td>
+          <td style="font-family:monospace">¥${fmt(Math.round(r.cost))}</td>
+          <td style="font-family:monospace">¥${fmt(Math.round(r.budget))}</td>
+          <td style="font-family:monospace;color:#f87171">${r.pct}%</td>
+          <td><span class="consec-badge">连续预警</span></td>
+        </tr>`;
+      });
+      html += '</tbody></table>';
+    }
+
+    if (normal.length > 0) {
+      html += `<div style="margin:${consec.length>0?'14px':0} 0 8px;font-size:12px;color:var(--muted);font-weight:500">其他低利用账户（${normal.length}个）</div>`;
+      html += '<table class="util-detail-table"><thead><tr><th>账户名称</th><th>消耗</th><th>预算</th><th>使用率</th></tr></thead><tbody>';
+      normal.forEach(r => {
+        const c = r.pct < 40 ? '#f87171' : '#fbbf24';
+        html += `<tr>
+          <td>${r.name}</td>
+          <td style="font-family:monospace">¥${fmt(Math.round(r.cost))}</td>
+          <td style="font-family:monospace">¥${fmt(Math.round(r.budget))}</td>
+          <td style="font-family:monospace;color:${c}">${r.pct}%</td>
+        </tr>`;
+      });
+      html += '</tbody></table>';
+    }
+  }
+
+  panel.innerHTML = html;
+  panel.style.display = 'block';
+  panel.scrollIntoView({ behavior:'smooth', block:'nearest' });
+}
+
+function renderRetention3() {
+  const consumeM = activeMonth;
+  const newM = getMonthOffset(activeMonth, -3);
+  buildRetentionTable(newM, consumeM, 40, 'retention3-table', 'ret3');
+  buildRetentionDetail(newM, consumeM, 'ret-detail-3', 'rdetail3');
+  const el = document.querySelector('#retention3-table')?.closest('.chart-card')?.querySelector('.chart-desc');
+  if (el) el.textContent = newM.slice(5)+'月新客 → '+consumeM.slice(5)+'月消耗，≥1000 为留存完成';
+}
+
+function renderRetention4() {
+  const consumeM = activeMonth;
+  const newM = getMonthOffset(activeMonth, -4);
+  buildRetentionTable(newM, consumeM, 30, 'retention4-table', 'ret4');
+  buildRetentionDetail(newM, consumeM, 'ret-detail-4', 'rdetail4');
+  const el = document.querySelector('#retention4-table')?.closest('.chart-card')?.querySelector('.chart-desc');
+  if (el) el.textContent = newM.slice(5)+'月新客 → '+consumeM.slice(5)+'月消耗，≥1000 为留存完成';
+}
+
+/* ── Render all ── */
+function renderAll() {
+  const filtered = getFiltered();
+  renderKPI(filtered);
+  renderOwners(filtered);
+  renderDaily(filtered);
+  renderOwnerDaily();
+  renderRetention();
+  renderRetention2();
+  renderRetention3();
+  renderRetention4();
+  renderNewCustomers();
+  renderUtilization();
+}
+
+/* ── Filter ── */
+function selectMonth(month) {
+  activeMonth = month;
+  renderAll();
+}
+
+/* ── Refresh ── */
+async function refreshData() {
+  setStatus('loading', '刷新中...');
+  try {
+    allData = await fetchAll();
+    renderAll();
+    setStatus('live', `已更新 · ${allData.length.toLocaleString()} 条数据 · ${new Date().toLocaleTimeString('zh-CN')}`);
+  } catch(e) {
+    showError(e.message);
+    setStatus('error', '刷新失败');
+  }
+}
+
+function setStatus(state, text) {
+  const dot = document.getElementById('status-dot');
+  dot.className = 'status-dot-sm' + (state === 'live' ? ' live' : '');
+  document.getElementById('status-text').textContent = text;
+}
+
+function showError(msg) {
+  const el = document.getElementById('error-banner');
+  el.textContent = '⚠ ' + msg;
+  el.style.display = 'block';
+  setTimeout(() => el.style.display = 'none', 6000);
+}
+
+/* ── Init ── */
+async function init() {
+  const lo = document.getElementById('loading');
+  document.getElementById('loading-text').textContent = '连接数据库...';
+  try {
+    allData = await fetchAll();
+
+    // Build month selector from available data months
+    const months = [...new Set(allData.map(r => r.date.slice(0,7)))].sort();
+    // Default to latest month
+    activeMonth = months[months.length - 1];
+    const selector = document.getElementById('month-selector');
+    selector.innerHTML = months.map(m => {
+      const [y, mo] = m.split('-');
+      const label = y.slice(2) + '年' + parseInt(mo) + '月';
+      return `<option value="${m}"${m === activeMonth ? ' selected' : ''}>${label}</option>`;
+    }).join('');
+
+    const dates = allData.map(r=>r.date).sort();
+    document.getElementById('data-range').textContent = `数据范围：${dates[0]} 至 ${dates[dates.length-1]}`;
+
+    lo.classList.add('hidden');
+    renderAll();
+    setStatus('live', `已加载 · ${allData.length.toLocaleString()} 条数据 · ${new Date().toLocaleTimeString('zh-CN')}`);
+
+    window.addEventListener('resize', () => Object.values(charts).forEach(c => c.resize()));
+  } catch(e) {
+    document.getElementById('loading-text').textContent = '加载失败：' + e.message;
+    document.querySelector('.spinner').style.display = 'none';
+  }
+}
+
+init();
+</script>
+</body>
+</html>
